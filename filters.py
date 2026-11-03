@@ -1,5 +1,4 @@
 from style import *
-import signals as sg
 
 # ============ ПАРАМЕТРЫ ============
 NUM_POINTS = 10_000       # точек «аналогового» сигнала
@@ -13,13 +12,50 @@ NOISE = ((0.14, 15), (0.12, 25), (0.11, 35))   # (амплитуда, часто
 SPIKES = 15               # число выбросов
 SPIKE_AMP = (0.25, 1.25)
 SEED = 35
-WINDOWS_BOTTOM = -5.4     # нижний край пунктира между окнами: чуть ниже минимума синуса
-W, H = 12, 4
+WINDOWS_BOTTOM = -5.4     # низ пунктира между окнами: чуть ниже синуса, чтобы шум не лез на ось
+W, H = 12, 3.6
 
-VARIANTS = {
-    'average': {'shape': 'sine', 'freq': 0.4},             # синхронное + бегущее среднее
-    'ema':     {'shape': 'sine_to_square', 'freq': 0.9},   # EMA на переходе синус → меандр
+# имя картинки: форма сигнала
+SHAPES = {
+    'filters_average': {'shape': 'sine', 'freq': 0.4},             # синхронное + бегущее среднее
+    'filters_ema':     {'shape': 'sine_to_square', 'freq': 0.9},   # EMA на переходе синус → меандр
 }
+
+# ============ ВИД ============
+LOOKS = {
+    'filters_average': {
+        'windows': ('guide',  'guide'),   # границы окон синхронного среднего
+        'signal':  ('signal', 'side'),
+        'average': ('second', 'key'),     # average(): ступенька
+        'moving':  ('result', 'key'),     # mov_average()
+    },
+    'filters_ema': {
+        'signal':  ('signal', 'side'),
+        'ema':     ('result', 'key'),     # ema()
+    },
+}
+
+
+# ============ ФИЛЬТРЫ (как в уроке) ============
+def average(x, n):
+    """average(): среднее по каждым n новым отсчётам."""
+    m = len(x) // n
+    return np.asarray(x)[:m * n].reshape(m, n).mean(1)
+
+
+def mov_average(x, n):
+    """movAverage(): среднее по n последним отсчётам; в начале буфер заполнен нулями."""
+    return np.convolve(x, np.ones(n) / n, mode='full')[:len(x)]
+
+
+def ema(x, k):
+    """EMA(): s += (x - s) * k, начиная с первого отсчёта. Цикл читается как формула с урока."""
+    y = np.zeros(len(x))
+    s = float(x[0])
+    for i in range(len(x)):
+        s = s + (x[i] - s) * k
+        y[i] = s
+    return y
 
 
 # ============ СИГНАЛ ============
@@ -53,29 +89,29 @@ def noisy_signal(t, shape, freq):
 
 
 # ============ РИСОВАНИЕ ============
-def draw(ax, name, shape, freq):
+def draw(pic, shape, freq):
     t = np.linspace(0, T_END, NUM_POINTS)
     x = noisy_signal(t, shape, freq)
     idx = np.linspace(0, NUM_POINTS - 1, NUM_SAMPLES, dtype=int)
     ts, xs = t[idx], x[idx]
 
-    line(ax, t, x, C['signal'], 'side')
-    if name == 'average':
-        bt, by = sg.block_average(xs, ts, WINDOW)
-        for i in range(1, len(bt) - 1):   # пунктир между окнами, до нижней из двух ступенек
-            guide(ax, [bt[i], bt[i]], [WINDOWS_BOTTOM, min(by[i - 1], by[i])])
-        step(ax, bt, by, C['second'], 'key')
-        line(ax, ts, sg.moving_average(xs, MOVING_LEN), C['result'], 'key')
-    else:
-        line(ax, ts, sg.ema(xs, EMA_K), C['result'], 'key')
+    means = average(xs, WINDOW)
+    edges = np.append(ts[:len(means) * WINDOW:WINDOW], ts[-1])
+    for i in range(1, len(means)):   # пунктир между окнами, до нижней из двух ступенек
+        pic.plot([edges[i]] * 2, [WINDOWS_BOTTOM, min(means[i - 1], means[i])], 'windows')
+
+    pic.plot(t, x, 'signal')
+    pic.stairs(means, edges, 'average')
+    pic.plot(ts, mov_average(xs, MOVING_LEN), 'moving')
+    pic.plot(ts, ema(xs, EMA_K), 'ema')
 
 
 # ============ ЗАПУСК ============
 def main():
-    for name, v in VARIANTS.items():
-        fig, ax = new_figure(W, H)
-        draw(ax, name, **v)
-        save(fig, f'filters_{name}')
+    for name, looks in LOOKS.items():
+        pic = Picture(W, H, looks)
+        draw(pic, **SHAPES[name])
+        pic.save(name)
 
 
 if __name__ == '__main__':

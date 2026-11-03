@@ -1,14 +1,16 @@
-"""Вид всех иллюстраций: палитра, толщина линий, холст, кривые по таблице вида, сетка, сохранение.
-Физики здесь нет, она в signals.py."""
+"""Вид всех иллюстраций: палитра, толщина линий, холст, кривые по таблице вида, сетка, сохранение."""
+import colorsys
 from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.colors import to_rgb
+from matplotlib.lines import Line2D
+from matplotlib.patches import Rectangle
+from matplotlib.transforms import Bbox, TransformedBbox
 
 # ============ ВЫВОД ============
 SHOW = False                            # True: показать картинки после сохранения (для просмотра)
-OUT = Path(__file__).parent / 'output'  # готовые картинки, в git не кладутся
-FORMATS = ('svg',)                      # можно ('svg', 'png')
-PNG_DPI = 200
+OUT = Path(__file__).parent / 'output'  # готовые svg, в git не кладутся
 
 plt.rcParams.update({
     'savefig.transparent': True,      # фон страницы просвечивает сквозь картинку
@@ -17,107 +19,130 @@ plt.rcParams.update({
 })
 
 # ============ ЦВЕТ ============
+# Порядок появления величин: синий, оранжевый, красный. Внутри урока величина сохраняет цвет.
 C = {
-    'signal': '#007fc1',   # цвета кривых на графиках
-    'result': '#f16727',
-    'second': '#d01717',
+    'signal': '#007fc1',   # первая величина
+    'result': '#f16727',   # вторая
+    'second': '#d01717',   # третья
     'r': '#d01717', 'g': '#00a000', 'b': '#1a53ff',   # светодиод: каналы цвета
-    'guide': '#176292',    # вспомогательное: пунктиры и основа градиентов
+    'guide': '#176292',    # пунктиры и основа градиентов
     'grid':  '#d5d5d5',    # клетка
 }
 
-# ============ ТОЛЩИНА ЛИНИЙ ============
-# key — главная кривая картинки, side — побочная, guide — пунктир, grid — клетка.
-# Числа (pt) заданы для эталонной картинки: график видимой шириной REF_FIG_W дюймов,
-# который в Canva занимает REF_PLACE единиц. Видимая ширина — от первой точки линии до последней.
-# Canva сжимает картинку вместе с линиями, поэтому у более широкого графика линия
-# на странице выглядела бы тоньше. new_figure пересчитывает толщину под реальную ширину
-# графика и его место на странице, чтобы на странице линии были одинаковыми у всех картинок.
-REF_FIG_W = 12
-REF_PLACE = 6
-LW = {'key': 3, 'side': 2, 'guide': 1.5, 'grid': 1}
 
-DASHES = (3, 2)      # в долях толщины линии: штрих растёт вместе с lw
-MARGIN_PT = 5        # поле вокруг осей, чтобы толстые линии у края не обрезались
+def lightness_ramp(base, t, l_min, l_max, saturation=1, brightness=1):
+    """Шкала светлоты цвета base: t = 0..1 → светлота l_min..l_max, тон base сохраняется.
+    saturation — множитель насыщенности base (0 = серая шкала), brightness — множитель светлоты."""
+    h, _, s = colorsys.rgb_to_hls(*to_rgb(base))
+    s = min(s * saturation, 1)
+    lum = np.clip((l_min + np.clip(t, 0, 1) * (l_max - l_min)) * brightness, 0, 1)
+    return [colorsys.hls_to_rgb(h, l, s) for l in lum]
 
+# ============ РАЗМЕРЫ НА СТРАНИЦЕ ============
+# Всё задано в размерах страницы: картинка вставляется в Canva без масштабирования смысла.
+# Окно — прямоугольник данных, его ширина на странице = place. Вокруг поле MARGIN.
+# В Canva полная ширина картинки = place + 2·MARGIN (6.2 см при place = 6).
+CM = 1 / 2.54          # дюймов в сантиметре
+PLACE = 6              # ширина окна на странице по умолчанию, см
+MARGIN = 0.1           # поле с каждой стороны, см
 
-# ============ ХОЛСТ ============
-def new_figure(w, h, place=REF_PLACE, looks=None):
-    """Оси ровно w×h дюймов (сам график), вокруг поле MARGIN_PT.
-    w — видимая ширина графика: по x оси впритык к данным, если xlim не задан явно.
-    place — та же видимая ширина на странице в единицах Canva: от неё зависит толщина линий.
-    looks — таблица вида кривых этой картинки, см. plot."""
-    m = MARGIN_PT / 72
-    fig = plt.figure(figsize=(w + 2 * m, h + 2 * m))
-    ax = fig.add_axes([m / (w + 2 * m), m / (h + 2 * m), w / (w + 2 * m), h / (h + 2 * m)])
-    ax.axis('off')
-    ax.margins(x=0)   # без пустого поля по бокам: w = видимая ширина
-    ax.lw_scale = w / REF_FIG_W * REF_PLACE / place
-    ax.looks, ax.used = looks or {}, set()
-    return fig, ax
+# key — о чём картинка, side — исходный или побочный сигнал, guide — пунктир, grid — клетка
+LW = {'key': 0.5, 'side': 1 / 3, 'guide': 0.25, 'grid': 1 / 6}   # pt на странице
+DASHES = (3, 2)        # в долях толщины линии: штрих растёт вместе с толщиной
 
 
-def lw(ax, role):
-    """Толщина линии роли role так, чтобы на странице она была одинаковой во всех картинках."""
-    return LW[role] * ax.lw_scale
+# ============ КАРТИНКА ============
+class Picture:
+    """Одна картинка: окно данных place см в ширину, высота по пропорции w : h, вокруг поле.
 
+    looks = {имя кривой: (цвет, роль)}: цвет — ключ C, роль — ключ LW, роль 'guide' — пунктир.
+    Порядок строк = порядок слоёв: первая снизу, последняя сверху.
+    Кривая, которой нет в looks, не рисуется; строка, которую код не нарисовал, — ошибка в save.
 
-# ============ КРИВЫЕ ПО ТАБЛИЦЕ ВИДА ============
-# looks = {имя кривой: (цвет, толщина)} лежит в файле картинки.
-# Цвет — имя из C, толщина — ключ из LW. Толщина 'guide' всегда значит пунктир.
-# Порядок строк = порядок слоёв: первая строка снизу, последняя сверху.
-# Нет строки — кривая не рисуется; строка, которую код не использовал, — ошибка в save().
-def plot(ax, x, y, name, **kw):
-    return _curve(ax, lambda **k: ax.plot(x, y, **k)[0], name, **kw)
+    Окно = данные, если пределы не заданы явно (ax.set_xlim / set_ylim).
+    Линии обрезаются по окну, расширенному на половину своей толщины: линия на краю окна
+    видна целиком, а кривая, уходящая за край, кончается по кромке этой линии."""
 
+    def __init__(self, w, h, looks=None, place=PLACE):
+        self.w = place * CM              # окно, дюймы
+        self.h = self.w * h / w
+        m = MARGIN * CM
+        fw, fh = self.w + 2 * m, self.h + 2 * m
+        self.fig = plt.figure(figsize=(fw, fh))
+        self.ax = self.fig.add_axes([m / fw, m / fh, self.w / fw, self.h / fh])
+        self.ax.axis('off')
+        self.ax.margins(0)
+        self.looks = looks or {}
+        self.used = set()
 
-def stairs(ax, x, y, name, where='post', **kw):
-    return _curve(ax, lambda **k: ax.step(x, y, where=where, **k)[0], name, **kw)
+    # ---- кривые по таблице вида ----
+    def plot(self, x, y, name):
+        return self._curve(name, lambda **k: self.ax.plot(x, y, **k)[0])
 
+    def stairs(self, values, edges, name):
+        """Ступенька: values[i] на отрезке [edges[i], edges[i+1]], len(edges) = len(values) + 1."""
+        return self._curve(name, lambda **k: self.ax.stairs(
+            values, edges, baseline=None, fill=False, joinstyle='round', capstyle='projecting', **k))
 
-def vline(ax, x, name, **kw):
-    """Вертикальная линия на всю высоту осей."""
-    return _curve(ax, lambda **k: ax.axvline(x, **k), name, **kw)
+    def vline(self, x, name):
+        """Вертикальная линия на всю высоту окна."""
+        return self._curve(name, lambda **k: self.ax.axvline(x, **k))
 
+    def hline(self, y, name):
+        """Горизонтальная линия на всю ширину окна."""
+        return self._curve(name, lambda **k: self.ax.axhline(y, **k))
 
-def hline(ax, y, name, **kw):
-    """Горизонтальная линия на всю ширину осей."""
-    return _curve(ax, lambda **k: ax.axhline(y, **k), name, **kw)
+    def _curve(self, name, draw):
+        if name not in self.looks:
+            return None
+        self.used.add(name)
+        color, role = self.looks[name]
+        artist = draw(color=C[color], linewidth=LW[role], zorder=1 + list(self.looks).index(name))
+        if role == 'guide':
+            artist.set_linestyle((0, DASHES))
+            if isinstance(artist, Line2D):
+                artist.set_dash_capstyle('round')
+            else:
+                artist.set_capstyle('round')
+        self._clip(artist, LW[role])
+        return artist
 
+    def _clip(self, artist, lw):
+        """Обрезка по окну, расширенному на половину толщины линии."""
+        d = lw / 2 / 72   # дюймы
+        dx, dy = d / self.w, d / self.h
+        artist.set_clip_box(TransformedBbox(Bbox([[-dx, -dy], [1 + dx, 1 + dy]]), self.ax.transAxes))
 
-def _curve(ax, draw, name, **kw):
-    if name not in ax.looks:
-        return None
-    ax.used.add(name)
-    color, role = ax.looks[name]
-    if role == 'guide':
-        kw['dash_capstyle'] = 'round'
-    ln = draw(color=C[color], linewidth=lw(ax, role), zorder=1 + list(ax.looks).index(name), **kw)
-    if role == 'guide':
-        ln.set_dashes(DASHES)
-    return ln
+    # ---- цветовая полоса ----
+    def swatches(self, colors):
+        """Полоса одинаковых клеток colors слева направо, окно ровно по ней."""
+        n = len(colors)
+        # каждая клетка тянется до правого края, следующая ложится поверх:
+        # на стыках нет просветов от сглаживания
+        for i, color in enumerate(colors):
+            self.ax.add_patch(Rectangle((i, 0), n - i, 1, facecolor=color, edgecolor='none', zorder=i))
+        self.ax.set_xlim(0, n)
+        self.ax.set_ylim(0, 1)
 
+    # ---- клетка ----
+    def grid(self, xmin, xmax, ymin, ymax, nx, ny):
+        """Клетка nx×ny, окно ровно по ней."""
+        self.ax.set_xlim(xmin, xmax)
+        self.ax.set_ylim(ymin, ymax)
+        style = dict(color=C['grid'], linewidth=LW['grid'], zorder=0)
+        for x in np.linspace(xmin, xmax, nx + 1):
+            self._clip(self.ax.axvline(x, **style), LW['grid'])
+        for y in np.linspace(ymin, ymax, ny + 1):
+            self._clip(self.ax.axhline(y, **style), LW['grid'])
 
-# ============ СЕТКА ============
-def grid(ax, xmin, xmax, ymin, ymax, nx, ny):
-    """Клетка nx×ny на прямоугольнике данных; оси растягиваются ровно на него."""
-    ax.set_xlim(xmin, xmax)
-    ax.set_ylim(ymin, ymax)
-    for x in np.linspace(xmin, xmax, nx + 1):
-        ax.axvline(x, color=C['grid'], linewidth=lw(ax, 'grid'), zorder=0, clip_on=False)
-    for y in np.linspace(ymin, ymax, ny + 1):
-        ax.axhline(y, color=C['grid'], linewidth=lw(ax, 'grid'), zorder=0, clip_on=False)
-
-
-# ============ СОХРАНЕНИЕ ============
-def save(fig, name):
-    """Пишет out/name.svg (и png, если он есть в FORMATS) и закрывает фигуру."""
-    unused = set(fig.axes[0].looks) - fig.axes[0].used
-    if unused:
-        raise ValueError(f'{name}: в таблице вида есть {sorted(unused)}, но код такую кривую не рисовал')
-    OUT.mkdir(exist_ok=True)
-    for fmt in FORMATS:
-        fig.savefig(OUT / f'{name}.{fmt}', dpi=PNG_DPI, metadata={'Date': None} if fmt == 'svg' else None)
-    if SHOW:
-        plt.show()
-    plt.close(fig)
+    # ---- сохранение ----
+    def save(self, name):
+        """Пишет output/name.svg и закрывает фигуру."""
+        unused = set(self.looks) - self.used
+        if unused:
+            raise ValueError(f'{name}: в таблице вида есть {sorted(unused)}, но код такую кривую не рисовал')
+        OUT.mkdir(exist_ok=True)
+        self.fig.savefig(OUT / f'{name}.svg', metadata={'Date': None})
+        if SHOW:
+            plt.show()
+        plt.close(self.fig)

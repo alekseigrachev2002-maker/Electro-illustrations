@@ -1,12 +1,12 @@
 from style import *
-import signals as sg
+from filters import mov_average, ema
 
 # ============ ПАРАМЕТРЫ ============
-T_MIN, T_MAX = 0.02, 1.0327   # видимое окно, с
+T_MIN, T_MAX = 0.02, 1.0327   # начало и конец сигнала на картинке, с
 CARRIER = ((1, 17), (0.25, 50.7))   # (амплитуда, частота, Гц) «звука»: до Найквиста далеко
-WINDOW = 27                   # окно бегущего среднего (амплитуда), отсчёты
+WINDOW = 27                   # буфер mov_average (громкость), отсчёты
 
-# громкость: плавно меняющийся звук, ключевая линия — EMA амплитуды
+# громкость: плавно меняющийся звук, ключевая линия — EMA громкости
 VOL_FS = 1000                 # частота отсчётов, Гц
 VOL_EMA_K = 0.05
 
@@ -14,33 +14,43 @@ VOL_EMA_K = 0.05
 SW_T_START = T_MIN - T_MAX    # считаем с запасом до T_MIN, чтобы EMA успела установиться
 SW_NUM_POINTS = 2025
 SW_EMA_K = 0.0075
-SW_MARGIN = 0.25              # насколько амплитуда должна превысить EMA, чтобы был хлопок
+SW_MARGIN = 0.25              # насколько громкость должна превысить EMA, чтобы был хлопок
 SW_GAIN = 4.0                 # фон в начале громче в 1 + SW_GAIN раз
 SW_GAIN_WIDTH = 0.05          # ширина спада фона, с
 SW_CLAPS = ((T_MIN + 0.2, 0.06, 1.4),   # (момент, ширина, амплитуда): большой в начале
             (T_MAX - 0.2, 0.04, 1.1))   # поменьше в конце
 
-# производные: считаются, а не пишутся в комментарии
-VOL_DT = 1 / VOL_FS
-SW_DT = (T_MAX - SW_T_START) / SW_NUM_POINTS
-VOL_WINDOW_S = WINDOW * VOL_DT
-VOL_TAU_S = sg.ema_tau(VOL_EMA_K, VOL_DT)
-SW_TAU_S = sg.ema_tau(SW_EMA_K, SW_DT)
-
 W = 12
-# имя картинки: (сцена, линии, высота, пунктир y=0, пунктиры хлопков)
-# ключевая линия — последняя в списке, остальные side
-VARIANTS = {
-    'volume_sound':            ('volume', ('sound', 'amp'), 7, True, False),
-    'volume_ema':              ('volume', ('amp', 'ema'), 3.5, False, False),
-    'volume_switch_sound':     ('switch', ('sound', 'amp'), 7, True, False),
-    'volume_switch_threshold': ('switch', ('amp', 'threshold'), 3.5, False, True),
+# имя картинки: (сцена, высота, окно по y). Окно None — по видимым данным:
+# симметричное, если на картинке звук, иначе от нуля.
+FIGURES = {
+    'volume_sound':            ('volume', 7,    (-0.9, 0.9)),
+    'volume_ema':              ('volume', 3.3,  (0, 0.85)),   # масштаб по y как у volume_sound
+    'volume_switch_sound':     ('switch', 6.67, None),
+    'volume_switch_threshold': ('switch', 3.15, None),
 }
-COLOR = {
-    'sound':     C['signal'],
-    'amp':       C['result'],
-    'ema':       C['second'],   # не оранжевая, как в filters: тут оранжевая уже амплитуда
-    'threshold': C['second'],
+
+# ============ ВИД ============
+LOOKS = {
+    'volume_sound': {
+        'zero':      ('guide',  'guide'),
+        'sound':     ('signal', 'side'),
+        'amp':       ('result', 'key'),
+    },
+    'volume_ema': {
+        'amp':       ('result', 'side'),
+        'ema':       ('second', 'key'),
+    },
+    'volume_switch_sound': {
+        'zero':      ('guide',  'guide'),
+        'sound':     ('signal', 'side'),
+        'amp':       ('result', 'key'),
+    },
+    'volume_switch_threshold': {
+        'claps':     ('guide',  'guide'),   # моменты, когда громкость пересекает порог
+        'amp':       ('result', 'side'),
+        'threshold': ('second', 'key'),
+    },
 }
 
 
@@ -54,8 +64,8 @@ def volume_scene():
     env = 0.37 * (np.sin(2 * np.pi * 0.8 * t) ** 4 + np.sin(5 * np.pi * 0.8 * t) ** 4)
     env += 0.15 * np.abs(np.sin(2 * np.pi * 0.5 * t)) ** 2
     x = env * carrier(t)
-    amp = sg.moving_average(np.abs(x), WINDOW)
-    return t, {'sound': x, 'amp': amp, 'ema': sg.ema(amp, VOL_EMA_K)}
+    amp = mov_average(np.abs(x), WINDOW)
+    return t, {'sound': x, 'amp': amp, 'ema': ema(amp, VOL_EMA_K)}
 
 
 def switch_scene():
@@ -65,42 +75,43 @@ def switch_scene():
     for t0, s, a in SW_CLAPS:
         env += a * np.exp(-((t - t0) / s) ** 2)
     x = env * carrier(t)
-    amp = sg.moving_average(np.abs(x), WINDOW)
-    return t, {'sound': x, 'amp': amp, 'threshold': sg.ema(amp, SW_EMA_K) + SW_MARGIN}
+    amp = mov_average(np.abs(x), WINDOW)
+    return t, {'sound': x, 'amp': amp, 'threshold': ema(amp, SW_EMA_K) + SW_MARGIN}
 
 
 SCENES = {'volume': volume_scene, 'switch': switch_scene}
 
 
 # ============ РИСОВАНИЕ ============
-def draw(ax, scene, names, zero_line, claps):
-    t, s = SCENES[scene]()
-    if scene == 'volume':
-        bottom, top = (-0.9, 0.9) if 'sound' in names else (-0.05, 0.85)
-    elif 'sound' in names:
-        top = np.abs(s['sound']).max() * 1.05
-        bottom = -top
-    else:
-        top, bottom = max(s[n].max() for n in names) * 1.1, -0.02
-    ax.set_xlim(T_MIN, T_MAX)
-    ax.set_ylim(bottom, top)
+def window_y(t, s, names):
+    """Окно по y по видимой части кривых names."""
+    seen = t >= T_MIN
+    if 'sound' in names:
+        top = np.abs(s['sound'][seen]).max()
+        return -top, top
+    return 0, max(s[n][seen].max() for n in names if n in s)
 
-    if zero_line:
-        hguide(ax, 0)
-    if claps:   # моменты, когда амплитуда пересекает порог
+
+def draw(pic, scene, ylim):
+    t, s = SCENES[scene]()
+    ylim = ylim or window_y(t, s, pic.looks)
+    pic.ax.set_xlim(T_MIN, T_MAX)
+    pic.ax.set_ylim(*ylim)
+
+    pic.hline(0, 'zero')
+    if 'threshold' in s:
         for i in np.flatnonzero(np.diff((s['amp'] > s['threshold']).astype(int))) + 1:
-            guide(ax, [t[i]] * 2, [bottom, s['threshold'][i]])
-    for n in names:
-        role = 'key' if n == names[-1] else 'side'
-        line(ax, t, s[n], COLOR[n], role)
+            pic.plot([t[i]] * 2, [ylim[0], s['threshold'][i]], 'claps')
+    for n, y in s.items():
+        pic.plot(t, y, n)
 
 
 # ============ ЗАПУСК ============
 def main():
-    for name, (scene, names, h, zero_line, claps) in VARIANTS.items():
-        fig, ax = new_figure(W, h)
-        draw(ax, scene, names, zero_line, claps)
-        save(fig, name)
+    for name, (scene, h, ylim) in FIGURES.items():
+        pic = Picture(W, h, LOOKS[name])
+        draw(pic, scene, ylim)
+        pic.save(name)
 
 
 if __name__ == '__main__':

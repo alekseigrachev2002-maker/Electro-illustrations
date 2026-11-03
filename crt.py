@@ -4,14 +4,14 @@ from style import *
 NUM_IN = 1024             # диапазон входа (10 бит, АЦП)
 MAX_IN = NUM_IN - 1
 OUT_MAX = 255             # диапазон яркости ШИМ (8 бит)
-NUM_LEVELS = 16           # уровней дискретизации на ступенчатых графиках
+NUM_LEVELS = 16           # точек дискретизации на ступенчатых графиках и в градиентах
 NUM_SMOOTH = 5000         # точек гладких эталонных кривых (не связано с разрядностью)
 
 GAMMA_K = 2.5             # степень нелинейности CRT: I = m·P^GAMMA_K
-GAMMA_L = 1 / GAMMA_K     # показатель для визуализации: выпрямляет кривую CRT
+GAMMA_L = 1 / GAMMA_K     # воспринимаемая яркость B = I^GAMMA_L: выпрямляет кривую CRT
 
-W_CURVE, H_CURVE = 12, 11
-PLACE_CURVE = 3.8         # ширина графика на странице, ед. Canva (у остальных картинок 6.2)
+PLACE_CURVE = 2.6         # ширина окна графиков на странице, см
+W_CURVE, H_CURVE = 12, 10
 W_GRAD, H_GRAD = 20, 4
 
 # шкала светлоты для градиентных полос
@@ -19,54 +19,74 @@ BASE_COLOR = C['guide']
 L_MIN, L_MAX = 0.15, 0.85  # границы светлоты (0 = чёрный, 1 = белый)
 SATURATION = 0.7           # множитель насыщенности: 0 = серая шкала, 1 = как у BASE_COLOR
 BRIGHTNESS = 1.0           # множитель светлоты всей шкалы
-VMIN, VMAX = 0, OUT_MAX ** GAMMA_L   # общий диапазон для обеих полос, иначе их нельзя сравнить
+B_MAX = OUT_MAX ** GAMMA_L  # общий диапазон яркости для обеих полос, иначе их нельзя сравнить
+
+# ============ ВИД ============
+LOOKS = {
+    'crt_curve': {                            # интенсивность I(P)
+        'linear':     ('signal', 'side'),
+        'gamma':      ('result', 'side'),
+    },
+    'crt_brightness': {                       # воспринимаемая яркость B(P)
+        'linear_ref': ('signal', 'guide'),    # гладкая эталонная кривая
+        'gamma_ref':  ('result', 'guide'),
+        'linear':     ('signal', 'side'),     # дискретизация, поверх
+        'gamma':      ('result', 'side'),
+    },
+}
 
 
 # ============ ДАННЫЕ ============
-def curves():
-    x = np.arange(NUM_IN)
-    lin = OUT_MAX * x / MAX_IN                               # I = k·P
-    pw = (OUT_MAX * (x / MAX_IN) ** GAMMA_K).astype(int)     # I = m·P^GAMMA_K, целые как в ШИМ
-    i = np.linspace(0, MAX_IN, NUM_LEVELS).round().astype(int)
-    xs = np.linspace(0, MAX_IN, NUM_SMOOTH)
-    smooth = (xs, OUT_MAX * xs / MAX_IN, OUT_MAX * (xs / MAX_IN) ** GAMMA_K)
-    return smooth, (x[i], lin[i], pw[i])
+def intensity(p):
+    """Интенсивность I(P) как в скетче: линейная analogRead / 4 и CRT, обе целые, как в ШИМ."""
+    return p * (OUT_MAX + 1) // NUM_IN, (OUT_MAX * (p / MAX_IN) ** GAMMA_K).astype(int)
+
+
+def smooth_intensity(p):
+    """Те же кривые без округления: эталон."""
+    return OUT_MAX * p / MAX_IN, OUT_MAX * (p / MAX_IN) ** GAMMA_K
+
+
+def levels_in():
+    """Значения P, в которых берутся точки дискретизации."""
+    return np.linspace(0, MAX_IN, NUM_LEVELS).round().astype(int)
 
 
 # ============ РИСОВАНИЕ ============
-def draw_curve(ax):
-    (xs, lin, pw), _ = curves()
-    line(ax, xs, lin, C['signal'], 'side')
-    line(ax, xs, pw, C['result'], 'side')
+def draw_curve(pic):
+    p = np.linspace(0, MAX_IN, NUM_SMOOTH)
+    lin, pw = smooth_intensity(p)
+    pic.plot(p, lin, 'linear')
+    pic.plot(p, pw, 'gamma')
 
 
-def draw_curve_log(ax):
-    # пунктир — гладкая эталонная кривая, ступеньки — дискретизация (поверх, это результат)
-    (xs, lin, pw), (xd, lind, pwd) = curves()
-    guide(ax, xs, lin ** GAMMA_L, role='side', color=C['signal'])
-    guide(ax, xs, pw ** GAMMA_L, role='side', color=C['result'])
-    step(ax, xd, lind ** GAMMA_L, C['signal'], 'guide', where='pre')
-    step(ax, xd, pwd ** GAMMA_L, C['result'], 'guide', where='pre')
+def draw_brightness(pic):
+    p = np.linspace(0, MAX_IN, NUM_SMOOTH)
+    for name, i in zip(('linear_ref', 'gamma_ref'), smooth_intensity(p)):
+        pic.plot(p, i ** GAMMA_L, name)
+    # уровень ступеньки — значение на её правом краю; первая ступенька нулевой ширины
+    # (значение в P = 0) даёт подъём от нуля в начале
+    pd = levels_in()
+    for name, i in zip(('linear', 'gamma'), intensity(pd)):
+        pic.stairs(i ** GAMMA_L, np.append(pd[0], pd), name)
 
 
-def draw_gradient(ax, values):
-    # цвет каждого уровня считается напрямую по значению, без colormap и автонормировки imshow
-    rgb = lightness_ramp(BASE_COLOR, values, VMIN, VMAX, L_MIN, L_MAX, SATURATION, BRIGHTNESS)
-    ax.imshow(np.tile(rgb, (2, 1, 1)), aspect='auto')
+def draw_gradient(pic, intensities):
+    t = intensities ** GAMMA_L / B_MAX   # яркость в долях общей шкалы
+    pic.swatches(lightness_ramp(BASE_COLOR, t, L_MIN, L_MAX, SATURATION, BRIGHTNESS))
 
 
 # ============ ЗАПУСК ============
 def main():
-    for name, draw in (('crt_curve', draw_curve), ('crt_curve_log', draw_curve_log)):
-        fig, ax = new_figure(W_CURVE, H_CURVE, PLACE_CURVE)
-        draw(ax)
-        save(fig, name)
+    for name, draw in (('crt_curve', draw_curve), ('crt_brightness', draw_brightness)):
+        pic = Picture(W_CURVE, H_CURVE, LOOKS[name], PLACE_CURVE)
+        draw(pic)
+        pic.save(name)
 
-    _, (_, lind, pwd) = curves()
-    for name, v in (('linear', lind), ('gamma', pwd)):
-        fig, ax = new_figure(W_GRAD, H_GRAD)
-        draw_gradient(ax, v ** GAMMA_L)
-        save(fig, f'crt_gradient_{name}')
+    for name, i in zip(('linear', 'gamma'), intensity(levels_in())):
+        pic = Picture(W_GRAD, H_GRAD)
+        draw_gradient(pic, i)
+        pic.save(f'crt_gradient_{name}')
 
 
 if __name__ == '__main__':

@@ -1,18 +1,17 @@
 from style import *
-import signals as sg
 
 # ============ ПАРАМЕТРЫ ============
 DEBUG = False  # True: номера отсчётов на картинке, чтобы выбрать GUIDE_SAMPLES
 NUM_POINTS = 10_000  # точек гладкого сигнала
 T0, T1 = -0.1, 0.95  # окно по времени, с
 LEVELS = 16  # уровней АЦП (4 бита)
-W, H = 13, 6  # размер графика, дюймы
-CELL = H / LEVELS  # сторона клетки = один уровень по высоте, дюймы
+W, H = 13, 6  # пропорции окна
+CELL = H / LEVELS  # сторона клетки = один уровень по высоте
 DT = CELL * (T1 - T0) / W  # шаг дискретизации = одна клетка по ширине: отсчёты ложатся на сетку
 GUIDE_SAMPLES = (11, 25)  # номера отсчётов с пунктирными выносками
 
 # ============ ВИД ============
-# имя кривой: (цвет, толщина). Первая строка снизу, последняя сверху. Нет строки — не рисуется.
+# имя кривой: (цвет, роль). Первая строка снизу, последняя сверху. Нет строки — не рисуется.
 LOOKS = {
     'adc': {
         'signal':  ('signal', 'key'),    # гладкий исходный сигнал
@@ -25,45 +24,56 @@ LOOKS = {
 }
 
 
+# ============ МОДЕЛЬ ============
 def raw_signal(t):
     base = 0.75 * np.sin(4 * np.pi * t) + 1.5 * np.sin(0.5 * np.pi * t) + 0.25 * np.sin(16 * np.pi * t)
     spikes = ((0.3, -0.02, 0.003), (-0.11, 0.233, 0.004), (0.6, 0.4826, 0.006), (-0.4, 0.8, 0.005))
     return base + sum(a * np.exp(-((t - t0) ** 2) / (2 * s ** 2)) for a, t0, s in spikes)
 
 
+def to_levels(x, vmin, vmax):
+    """Напряжение → шкала уровней 0..LEVELS (дробная)."""
+    return (x - vmin) / (vmax - vmin) * LEVELS
+
+
+def quantize(x_lv):
+    """Номер уровня АЦП: целое от 0 до LEVELS - 1."""
+    return np.clip(np.floor(x_lv), 0, LEVELS - 1)
+
+
 # ============ РИСОВАНИЕ ============
-def draw(ax):
+def draw(pic):
     t = np.linspace(T0, T1, NUM_POINTS)
     v = raw_signal(t)
     vmin, vmax = v.min(), v.max()
 
     def levels(x):
-        return sg.to_levels(x, vmin, vmax, LEVELS)
+        return to_levels(x, vmin, vmax)
 
     ts = T0 + DT * np.arange(int(W // CELL))  # моменты отсчётов
-    samples = sg.quantize(levels(raw_signal(ts)), LEVELS)
+    samples = quantize(levels(raw_signal(ts)))
 
-    ax.set_xlim(T0, T1)
-    ax.set_ylim(0, LEVELS)
+    pic.ax.set_xlim(T0, T1)
+    pic.ax.set_ylim(0, LEVELS)
 
     for i in GUIDE_SAMPLES:
-        plot(ax, [ts[i]] * 2, [0, levels(raw_signal(ts[i]))], 'guides', clip_on=False)  # от оси времени до сигнала
-        plot(ax, [T0, ts[i]], [samples[i]] * 2, 'guides', clip_on=False)  # от отсчёта до оси уровней
+        pic.plot([ts[i]] * 2, [0, levels(raw_signal(ts[i]))], 'guides')  # от оси времени до сигнала
+        pic.plot([T0, ts[i]], [samples[i]] * 2, 'guides')  # от отсчёта до оси уровней
 
     if DEBUG:
         for i, (t0, lvl) in enumerate(zip(ts, samples)):
-            ax.text(t0, lvl - 0.3, str(i), fontsize=7, color=C['result'], ha='center', va='top')
+            pic.ax.text(t0, lvl - 0.3, str(i), fontsize=4, color=C['result'], ha='center', va='top')
 
-    plot(ax, t, levels(v), 'signal', clip_on=False)
-    stairs(ax, np.append(ts, T1), np.append(samples, samples[-1]), 'samples', clip_on=False)
+    pic.plot(t, levels(v), 'signal')
+    pic.stairs(samples, np.append(ts, T1), 'samples')
 
 
 # ============ ЗАПУСК ============
 def main():
     for name, looks in LOOKS.items():
-        fig, ax = new_figure(W, H, looks=looks)
-        draw(ax)
-        save(fig, name)
+        pic = Picture(W, H, looks)
+        draw(pic)
+        pic.save(name)
 
 
 if __name__ == '__main__':
