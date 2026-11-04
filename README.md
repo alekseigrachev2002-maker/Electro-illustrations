@@ -39,7 +39,6 @@
 | crt_gradient_linear, crt_gradient_gamma | crt.py | урок | с. 13 |
 | filters_average, filters_ema | filters.py | урок | с. 28 |
 | grid | grid.py | бланк | |
-| palette | palette.py | служебная: hex оттенков для Canva | |
 | pwm | pwm.py | урок | с. 7 |
 | temperature | temperature.py | урок | с. 18 |
 | volume_sound, volume_ema | volume.py | урок | с. 30 |
