@@ -12,7 +12,7 @@ GAMMA_L = 1 / GAMMA_K     # воспринимаемая яркость B = I^GA
 
 PLACE_CURVE = 2.6         # ширина окна графиков на странице, см
 W_CURVE, H_CURVE = 12, 11
-W_GRAD, H_GRAD = 20, 4
+W_GRAD, H_GRAD = 20, 3.6
 
 # шкала светлоты для градиентных полос
 BASE_COLOR = C['guide']
