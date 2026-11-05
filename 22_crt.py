@@ -85,7 +85,7 @@ def main():
 
     gradients = ('2.2.3_crt_gradient_linear', '2.2.4_crt_gradient_gamma')
     for name, i in zip(gradients, intensity(levels_in())):
-        pic = Picture(W_GRAD, H_GRAD)
+        pic = Picture(W_GRAD, H_GRAD, margin=0)   # заливка без линий: поле не нужно
         draw_gradient(pic, i)
         pic.save(name)
 
