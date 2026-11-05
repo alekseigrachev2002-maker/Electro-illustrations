@@ -33,7 +33,7 @@ def draw(pic):
     for x in BREAKPOINTS:
         pic.vline(x, 'breaks')
     for ch, y in zip('rgb', temperature_to_rgb(t)):
-        pic.plot(t, np.where(y > 0, y, np.nan), ch)   # нули не рисуем: там ось из Canva
+        pic.plot(t, y, ch)
     pic.ax.set_ylim(0, 255)
 
 
