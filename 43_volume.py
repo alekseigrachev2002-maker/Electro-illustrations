@@ -1,5 +1,9 @@
+import importlib
 from style import *
-from filters import mov_average, ema
+
+# фильтры урока 4.2; import не принимает имя с цифрой в начале, поэтому через importlib
+_filters = importlib.import_module('42_filters')
+mov_average, ema = _filters.mov_average, _filters.ema
 
 # ============ ПАРАМЕТРЫ ============
 T_MIN, T_MAX = 0.02, 1.0327   # начало и конец сигнала на картинке, с

@@ -10,7 +10,7 @@ from matplotlib.transforms import Bbox, TransformedBbox
 
 # ============ ВЫВОД ============
 SHOW = False  # True: показать картинки после сохранения (для просмотра)
-OUT = Path(__file__).parent / 'illustrations_svg'  # готовые svg, в git не кладутся
+OUT = Path(__file__).parent / 'output'  # готовые svg, в git не кладутся
 
 plt.rcParams.update({
     'savefig.transparent': True,  # фон страницы просвечивает сквозь картинку
@@ -48,7 +48,7 @@ PLACE = 6  # ширина окна на странице по умолчанию
 MARGIN = 0.1  # поле с каждой стороны, см
 
 # key — о чём картинка, side — исходный или побочный сигнал, guide — пунктир, grid — клетка
-LW = {'key': 0.5, 'side': 0.4, 'guide': 0.3, 'grid': 0.2}  # pt на странице
+LW = {'key': 0.6, 'side': 0.5, 'guide': 0.4, 'grid': 0.3}  # pt на странице
 DASHES = (3, 2)  # в долях толщины линии: штрих растёт вместе с толщиной
 
 
@@ -138,7 +138,7 @@ class Picture:
 
     # ---- сохранение ----
     def save(self, name):
-        """Пишет illustrations_svg/name.svg и закрывает фигуру."""
+        """Пишет output/name.svg и закрывает фигуру."""
         unused = set(self.looks) - self.used
         if unused:
             raise ValueError(f'{name}: в таблице вида есть {sorted(unused)}, но код такую кривую не рисовал')
