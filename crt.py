@@ -23,11 +23,11 @@ B_MAX = OUT_MAX ** GAMMA_L  # общий диапазон яркости для 
 
 # ============ ВИД ============
 LOOKS = {
-    'crt_curve': {                            # интенсивность I(P)
+    '2.2.1_crt_curve': {                            # интенсивность I(P)
         'linear':     ('signal', 'side'),
         'gamma':      ('result', 'side'),
     },
-    'crt_brightness': {                       # воспринимаемая яркость B(P)
+    '2.2.2_crt_brightness': {                       # воспринимаемая яркость B(P)
         'linear_ref': ('signal', 'guide'),    # гладкая эталонная кривая
         'gamma_ref':  ('result', 'guide'),
         'linear':     ('signal', 'side'),     # дискретизация, поверх
@@ -78,15 +78,16 @@ def draw_gradient(pic, intensities):
 
 # ============ ЗАПУСК ============
 def main():
-    for name, draw in (('crt_curve', draw_curve), ('crt_brightness', draw_brightness)):
+    for name, draw in (('2.2.1_crt_curve', draw_curve), ('2.2.2_crt_brightness', draw_brightness)):
         pic = Picture(W_CURVE, H_CURVE, LOOKS[name], PLACE_CURVE)
         draw(pic)
         pic.save(name)
 
-    for name, i in zip(('linear', 'gamma'), intensity(levels_in())):
+    gradients = ('2.2.3_crt_gradient_linear', '2.2.4_crt_gradient_gamma')
+    for name, i in zip(gradients, intensity(levels_in())):
         pic = Picture(W_GRAD, H_GRAD)
         draw_gradient(pic, i)
-        pic.save(f'crt_gradient_{name}')
+        pic.save(name)
 
 
 if __name__ == '__main__':

@@ -17,19 +17,19 @@ W, H = 12, 3.6
 
 # имя картинки: форма сигнала
 SHAPES = {
-    'filters_average': {'shape': 'sine', 'freq': 0.4},             # синхронное + бегущее среднее
-    'filters_ema':     {'shape': 'sine_to_square', 'freq': 0.9},   # EMA на переходе синус → меандр
+    '4.2.1_filters_average': {'shape': 'sine', 'freq': 0.4},             # синхронное + бегущее среднее
+    '4.2.2_filters_ema':     {'shape': 'sine_to_square', 'freq': 0.9},   # EMA на переходе синус → меандр
 }
 
 # ============ ВИД ============
 LOOKS = {
-    'filters_average': {
+    '4.2.1_filters_average': {
         'windows': ('guide',  'guide'),   # границы окон синхронного среднего
         'signal':  ('signal', 'side'),
         'average': ('second', 'key'),     # average(): ступенька
         'moving':  ('result', 'key'),     # mov_average()
     },
-    'filters_ema': {
+    '4.2.2_filters_ema': {
         'signal':  ('signal', 'side'),
         'ema':     ('result', 'key'),     # ema()
     },

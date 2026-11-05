@@ -24,29 +24,29 @@ W = 12
 # имя картинки: (сцена, высота, окно по y). Окно None — по видимым данным:
 # симметричное, если на картинке звук, иначе от нуля.
 FIGURES = {
-    'volume_sound':            ('volume', 7,    (-0.9, 0.9)),
-    'volume_ema':              ('volume', 3.3,  (0, 0.85)),   # масштаб по y как у volume_sound
-    'volume_switch_sound':     ('switch', 6.67, None),
-    'volume_switch_threshold': ('switch', 3.15, None),
+    '4.3.1_volume_sound':            ('volume', 7,    (-0.9, 0.9)),
+    '4.3.2_volume_ema':              ('volume', 3.3,  (0, 0.85)),   # масштаб по y как у volume_sound
+    '4.4.1_volume_switch_sound':     ('switch', 6.67, None),
+    '4.4.2_volume_switch_threshold': ('switch', 3.15, None),
 }
 
 # ============ ВИД ============
 LOOKS = {
-    'volume_sound': {
+    '4.3.1_volume_sound': {
         'zero':      ('guide',  'guide'),
         'sound':     ('signal', 'side'),
         'amp':       ('result', 'key'),
     },
-    'volume_ema': {
+    '4.3.2_volume_ema': {
         'amp':       ('result', 'side'),
         'ema':       ('second', 'key'),
     },
-    'volume_switch_sound': {
+    '4.4.1_volume_switch_sound': {
         'zero':      ('guide',  'guide'),
         'sound':     ('signal', 'side'),
         'amp':       ('result', 'key'),
     },
-    'volume_switch_threshold': {
+    '4.4.2_volume_switch_threshold': {
         'claps':     ('guide',  'guide'),   # моменты, когда громкость пересекает порог
         'amp':       ('result', 'side'),
         'threshold': ('second', 'key'),

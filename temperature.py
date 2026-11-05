@@ -8,7 +8,7 @@ W, H = 7, 3
 
 # ============ ВИД ============
 LOOKS = {
-    'temperature': {
+    '3.1.1_temperature': {
         'breaks': ('guide', 'guide'),
         'r':      ('r', 'key'),
         'g':      ('g', 'key'),

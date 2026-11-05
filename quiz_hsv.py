@@ -8,7 +8,7 @@ W, H = 7, 4
 
 # ============ ВИД ============
 LOOKS = {
-    'quiz_hsv': {
+    '5.3.1_quiz_hsv': {
         'breaks': ('guide', 'guide'),
         'r':      ('r', 'key'),
         'g':      ('g', 'key'),

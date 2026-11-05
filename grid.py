@@ -8,7 +8,7 @@ NX, NY = 30, 7   # клеток; окно NX : NY, клетки квадратн
 def main():
     pic = Picture(NX, NY)
     pic.grid(0, NX, 0, NY, NX, NY)
-    pic.save('grid')
+    pic.save('5.0.0_grid')
 
 
 if __name__ == '__main__':
