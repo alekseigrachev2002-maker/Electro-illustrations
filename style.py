@@ -9,7 +9,7 @@ from matplotlib.patches import Rectangle
 from matplotlib.transforms import Bbox, TransformedBbox
 
 # ============ ВЫВОД ============
-SHOW = True  # True: показать картинки после сохранения (для просмотра)
+SHOW = False  # True: показать картинки после сохранения (для просмотра)
 OUT = Path(__file__).parent / 'illustrations_svg'  # готовые svg, в git не кладутся
 
 plt.rcParams.update({
