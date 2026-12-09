@@ -9,13 +9,14 @@ from matplotlib.patches import Rectangle
 from matplotlib.transforms import Bbox, TransformedBbox
 
 # ============ ВЫВОД ============
-SHOW = False  # True: показать картинки после сохранения (для просмотра)
+SHOW = True  # True: показать картинки после сохранения (для просмотра)
 OUT = Path(__file__).parent / 'illustrations_svg'  # готовые svg, в git не кладутся
 
 plt.rcParams.update({
-    'savefig.transparent': True,  # фон страницы просвечивает сквозь картинку
-    'svg.hashsalt': 'electro',  # одинаковые id в svg при повторном запуске
-    'svg.fonttype': 'none',  # если появится текст, он останется текстом
+    'figure.dpi': 250,  # чёткость предпросмотра в PyCharm
+    'savefig.transparent': True,
+    'svg.hashsalt': 'electro',
+    'svg.fonttype': 'none',
 })
 
 # ============ ЦВЕТ ============
